@@ -1,0 +1,83 @@
+name: Build PsyNotes VST3
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build Windows VST3
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Microsoft WebView2 SDK
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -OutputDirectory "${{ github.workspace }}/webview2_nuget"
+          $wv2Dir = (Get-ChildItem -Path "${{ github.workspace }}/webview2_nuget" -Directory -Filter "Microsoft.Web.WebView2.*" | Select-Object -First 1).FullName
+          if (-not (Test-Path "$wv2Dir/build/native/include/WebView2.h")) {
+            throw "WebView2.h not found in $wv2Dir"
+          }
+          echo "WEBVIEW2_DIR=$wv2Dir" >> $env:GITHUB_ENV
+          Write-Host "Using WebView2 SDK at: $wv2Dir"
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -B build -A x64 `
+            -DJUCE_WEBVIEW2_PACKAGE_LOCATION="$env:WEBVIEW2_DIR"
+
+      - name: Build PsyNotes VST3
+        shell: pwsh
+        run: cmake --build build --config Release --target PsyNotes_VST3 --parallel
+
+      - name: Stage VST3 artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $vst3 = (Get-ChildItem -Path build -Recurse -Filter "PsyNotes.vst3" | Select-Object -First 1).FullName
+          if (-not $vst3) { throw "PsyNotes.vst3 was not found after build." }
+          Copy-Item -Path $vst3 -Destination "dist/PsyNotes.vst3" -Recurse -Force
+
+      - name: Upload PsyNotes VST3 (Windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsyNotes-Windows-VST3
+          path: dist/PsyNotes.vst3
+
+  build-macos:
+    name: Build macOS VST3 (Universal)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build PsyNotes VST3
+        run: cmake --build build --config Release --target PsyNotes_VST3 --parallel
+
+      - name: Stage and Ad-Hoc Sign VST3
+        run: |
+          mkdir -p dist
+          VST3_PATH=$(find build -type d -name "PsyNotes.vst3" | head -n 1)
+          if [ -z "$VST3_PATH" ]; then
+            echo "PsyNotes.vst3 was not found after build."
+            exit 1
+          fi
+          cp -R "$VST3_PATH" dist/
+          codesign --force --deep --sign - dist/PsyNotes.vst3
+
+      - name: Upload PsyNotes VST3 (macOS Universal)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsyNotes-macOS-VST3
+          path: dist/PsyNotes.vst3
