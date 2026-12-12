@@ -2,7 +2,6 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
-#include <optional>
 #include "PluginProcessor.h"
 
 class PsyNotesWebView final : public juce::WebBrowserComponent
@@ -14,12 +13,8 @@ public:
     {
         if (newURL.startsWithIgnoreCase ("https://"))
         {
-            const auto root = juce::WebBrowserComponent::getResourceProviderRoot();
-            if (! newURL.startsWithIgnoreCase (root))
-            {
-                juce::URL (newURL).launchInDefaultBrowser();
-                return false;
-            }
+            juce::URL (newURL).launchInDefaultBrowser();
+            return false;
         }
         return true;
     }
@@ -36,7 +31,7 @@ public:
 
 private:
     juce::WebBrowserComponent::Options createWebOptions();
-    std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url) const;
+    void loadBundledHtml();
     void pushStateToWebView();
 
     PsyNotesAudioProcessor& audioProcessor;
