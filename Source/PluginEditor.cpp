@@ -1,15 +1,5 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
-#include <vector>
-
-namespace
-{
-std::vector<std::byte> toByteVector (const char* data, int size)
-{
-    const auto* start = reinterpret_cast<const std::byte*> (data);
-    return { start, start + size };
-}
-} // namespace
 
 PsyNotesAudioProcessorEditor::PsyNotesAudioProcessorEditor (PsyNotesAudioProcessor& p)
     : AudioProcessorEditor (&p),
@@ -27,7 +17,7 @@ PsyNotesAudioProcessorEditor::PsyNotesAudioProcessorEditor (PsyNotesAudioProcess
             safeThis->pushStateToWebView();
     });
 
-    webView.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
+    loadBundledHtml();
 }
 
 PsyNotesAudioProcessorEditor::~PsyNotesAudioProcessorEditor()
@@ -39,10 +29,6 @@ juce::WebBrowserComponent::Options PsyNotesAudioProcessorEditor::createWebOption
 {
     auto options = juce::WebBrowserComponent::Options{}
         .withNativeIntegrationEnabled()
-        .withResourceProvider ([this] (const juce::String& url)
-        {
-            return getResource (url);
-        })
         .withEventListener ("saveState", [this] (const juce::var& payload)
         {
             if (payload.isString())
@@ -83,22 +69,17 @@ juce::WebBrowserComponent::Options PsyNotesAudioProcessorEditor::createWebOption
     return options;
 }
 
-std::optional<juce::WebBrowserComponent::Resource>
-PsyNotesAudioProcessorEditor::getResource (const juce::String& url) const
+void PsyNotesAudioProcessorEditor::loadBundledHtml()
 {
-    const auto resourceToRetrieve = (url == "/" || url.isEmpty())
-        ? juce::String { "index.html" }
-        : url.fromFirstOccurrenceOf ("/", false, false);
+    auto uiDir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                     .getChildFile ("PsyNotes")
+                     .getChildFile ("UI");
+    uiDir.createDirectory();
 
-    if (resourceToRetrieve == "index.html")
-    {
-        return juce::WebBrowserComponent::Resource {
-            toByteVector (BinaryData::index_html, BinaryData::index_htmlSize),
-            "text/html; charset=utf-8"
-        };
-    }
+    auto htmlFile = uiDir.getChildFile ("index.html");
+    htmlFile.replaceWithData (BinaryData::index_html, static_cast<size_t> (BinaryData::index_htmlSize));
 
-    return std::nullopt;
+    webView.goToURL (juce::URL (htmlFile).toString (false));
 }
 
 void PsyNotesAudioProcessorEditor::pushStateToWebView()
